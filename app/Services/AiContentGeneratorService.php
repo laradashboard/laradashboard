@@ -4,23 +4,50 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Ai\Data\SeoMetaResult;
+use App\Exceptions\Ai\AiException;
+use App\Exceptions\Ai\AiNotConfiguredException;
+use App\Exceptions\Ai\AiProviderException;
+use App\Services\Ai\AiModelCatalog;
+use App\Support\Security\OllamaUrlValidator;
 use Exception;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use App\Support\Security\OllamaUrlValidator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 class AiContentGeneratorService
 {
+    /**
+     * Cache key holding the last provider failure, shown in site health.
+     */
+    public const LAST_ERROR_CACHE_KEY = 'ai:last_error';
+
+    /**
+     * Claude models think before answering, and thinking counts toward max_tokens.
+     * Below this the visible answer can be cut off or empty.
+     */
+    private const CLAUDE_MIN_MAX_TOKENS = 2048;
+
     private ?string $provider;
 
     private ?string $apiKey;
 
     private ?string $baseUrl;
 
-    public function __construct()
+    /**
+     * True once a caller picked the provider with setProvider(); an explicit choice
+     * is never swapped for another configured provider.
+     */
+    private bool $providerExplicit = false;
+
+    private AiModelCatalog $catalog;
+
+    public function __construct(?AiModelCatalog $catalog = null)
     {
+        $this->catalog = $catalog ?? app(AiModelCatalog::class);
         $this->provider = config('settings.ai_default_provider', 'openai');
         $this->setProviderConfig();
     }
@@ -28,9 +55,23 @@ class AiContentGeneratorService
     public function setProvider(?string $provider): self
     {
         $this->provider = $provider;
+        $this->providerExplicit = true;
         $this->setProviderConfig();
 
         return $this;
+    }
+
+    public function getProvider(): ?string
+    {
+        return $this->provider;
+    }
+
+    /**
+     * The model the current provider will be called with (retired saved models resolve to the default).
+     */
+    public function currentModel(): string
+    {
+        return $this->catalog->resolve((string) $this->provider);
     }
 
     private function setProviderConfig(): void
@@ -40,7 +81,7 @@ class AiContentGeneratorService
             'claude' => config('settings.ai_claude_api_key') ?: config('ai.anthropic.api_key'),
             'gemini' => config('settings.ai_gemini_api_key') ?: config('ai.gemini.api_key'),
             'ollama' => null, // Ollama doesn't require an API key
-            default => throw new Exception("Unsupported AI provider: {$this->provider}")
+            default => throw new AiNotConfiguredException(__('Unsupported AI provider: :provider', ['provider' => (string) $this->provider]), $this->provider)
         };
 
         // Set base URL for Ollama
@@ -63,18 +104,11 @@ class AiContentGeneratorService
 
     public function generateContent(string $prompt, string $type = 'general'): array
     {
-        // Check if provider is configured before making request
-        if ($this->provider === 'ollama') {
-            if (empty($this->baseUrl)) {
-                throw new Exception(__('Ollama is not configured. Please set the base URL in Settings → Integrations.'));
-            }
-        } elseif (empty($this->apiKey)) {
-            throw new Exception(__('AI is not configured. Please add your API key in Settings → Integrations.'));
-        }
+        $this->ensureProviderReady();
 
         try {
             $systemPrompt = $this->getSystemPrompt($type);
-            $response = $this->sendRequest($systemPrompt, $prompt);
+            $response = $this->sendRequest($systemPrompt, $prompt, json: true);
 
             return $this->parseResponse($response);
         } catch (Exception $e) {
@@ -89,30 +123,236 @@ class AiContentGeneratorService
     }
 
     /**
-     * Generate SEO metadata for a post/page from builder context.
+     * Generate SEO metadata with the AI provider. Throws when AI can't produce it;
+     * nothing is ever filled in silently.
+     *
+     * @param  array<string, mixed>  $context  title, content, excerpt, slug, post_type
+     *
+     * @throws AiNotConfiguredException when no provider is usable
+     * @throws AiProviderException when the provider fails or replies with unusable output
+     */
+    public function seoMeta(array $context): SeoMetaResult
+    {
+        $text = $this->completeText($this->getSystemPrompt('seo_meta'), $this->buildSeoUserPrompt($context), json: true);
+        $parsed = json_decode($this->extractJsonFromResponse($text), true);
+
+        if (! is_array($parsed)) {
+            throw $this->recordFailure(new AiProviderException(
+                __('The AI reply was not valid JSON, so no SEO metadata was saved.'),
+                $this->provider,
+                $this->currentModel(),
+            ));
+        }
+
+        $fields = $this->normalizeSeoPayload([
+            'seo_title' => $parsed['seo_title'] ?? $parsed['title'] ?? '',
+            'seo_description' => $parsed['seo_description'] ?? $parsed['description'] ?? '',
+            'seo_keywords' => $parsed['seo_keywords'] ?? $parsed['keywords'] ?? '',
+            'seo_og_title' => $parsed['seo_og_title'] ?? $parsed['og_title'] ?? '',
+            'seo_og_description' => $parsed['seo_og_description'] ?? $parsed['og_description'] ?? '',
+            'seo_schema_type' => $parsed['seo_schema_type'] ?? $parsed['schema_type'] ?? '',
+        ]);
+
+        if ($fields['seo_title'] === '' || $fields['seo_description'] === '') {
+            throw $this->recordFailure(new AiProviderException(
+                __('The AI reply had no SEO title or description, so no SEO metadata was saved.'),
+                $this->provider,
+                $this->currentModel(),
+            ));
+        }
+
+        return new SeoMetaResult($fields, SeoMetaResult::SOURCE_AI, $this->provider, $this->currentModel());
+    }
+
+    /**
+     * SEO metadata built from the title and content without AI. Callers opt in to this
+     * explicitly and should show $reason to the user.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function fallbackSeoMeta(array $context, ?string $reason = null): SeoMetaResult
+    {
+        $title = trim((string) ($context['title'] ?? '')) ?: __('Untitled');
+        $sourceText = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($context['content'] ?? ''))) ?? '');
+        if ($sourceText === '') {
+            $sourceText = trim(strip_tags((string) ($context['excerpt'] ?? '')));
+        }
+
+        $postType = (string) ($context['post_type'] ?? 'post');
+
+        $fields = $this->normalizeSeoPayload([
+            'seo_title' => $title,
+            'seo_description' => $sourceText,
+            'seo_keywords' => $this->guessKeywordsFromTitle($title),
+            'seo_og_title' => $title,
+            'seo_og_description' => $sourceText,
+            'seo_schema_type' => $postType === 'post' ? 'BlogPosting' : 'WebPage',
+        ]);
+
+        return new SeoMetaResult($fields, SeoMetaResult::SOURCE_FALLBACK, warning: $reason);
+    }
+
+    /**
+     * @deprecated since 1.5.5. Use seoMeta(), and fallbackSeoMeta() only where a non-AI
+     *             result is acceptable. Kept so modules calling it don't break; it still
+     *             falls back, but logs why.
      *
      * @param  array<string, mixed>  $context
      * @return array<string, string>
      */
     public function generateSeoMeta(array $context): array
     {
-        if (! $this->isConfigured()) {
-            return $this->generateSeoMetaFallback($context);
-        }
-
         try {
-            $systemPrompt = $this->getSystemPrompt('seo_meta');
-            $userPrompt = $this->buildSeoUserPrompt($context);
-            $response = $this->sendRequest($systemPrompt, $userPrompt);
-
-            return $this->parseSeoResponse($response, $context);
-        } catch (Exception $e) {
-            Log::warning('AI SEO generation failed, using fallback', [
+            return $this->seoMeta($context)->fields;
+        } catch (AiException $e) {
+            Log::warning('AI SEO generation failed, using fallback (deprecated generateSeoMeta)', [
+                'provider' => $e->provider,
+                'model' => $e->model,
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->generateSeoMetaFallback($context);
+            return $this->fallbackSeoMeta($context, $e->getMessage())->fields;
         }
+    }
+
+    /**
+     * Send one prompt to the current provider and return its plain-text reply.
+     * The single entry point for one-shot AI calls (SEO, command parsing, health checks).
+     *
+     * @throws AiNotConfiguredException
+     * @throws AiProviderException
+     */
+    public function completeText(
+        string $systemPrompt,
+        string $userPrompt,
+        ?int $maxTokens = null,
+        ?float $temperature = null,
+        bool $json = false,
+    ): string {
+        $this->useUsableProvider();
+
+        try {
+            $response = $this->sendRequest($systemPrompt, $userPrompt, $maxTokens, $temperature, $json);
+        } catch (AiException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw $this->recordFailure(new AiProviderException(
+                __('Could not reach :provider: :error', ['provider' => $this->catalog->label((string) $this->provider), 'error' => $this->truncateMessage($e->getMessage())]),
+                $this->provider,
+                $this->currentModel(),
+                previous: $e,
+            ));
+        }
+
+        return $this->extractText($response);
+    }
+
+    /**
+     * Make a tiny request to check the provider, key and model work.
+     *
+     * @return array{ok: bool, provider: ?string, model: ?string, latency_ms: int, message: string}
+     */
+    public function testConnection(): array
+    {
+        $startedAt = microtime(true);
+
+        try {
+            $this->ensureProviderReady();
+            $this->completeText('You are a health check. Reply with the single word OK.', 'Health check', 2048);
+
+            return [
+                'ok' => true,
+                'provider' => $this->provider,
+                'model' => $this->currentModel(),
+                'latency_ms' => (int) ((microtime(true) - $startedAt) * 1000),
+                'message' => __(':provider replied using :model.', ['provider' => $this->catalog->label((string) $this->provider), 'model' => $this->currentModel()]),
+            ];
+        } catch (AiException $e) {
+            return [
+                'ok' => false,
+                'provider' => $this->provider,
+                'model' => $this->catalog->supports($this->provider) ? $this->currentModel() : null,
+                'latency_ms' => (int) ((microtime(true) - $startedAt) * 1000),
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Read-only AI configuration snapshot for site health and `php artisan ai:check`.
+     * Never includes keys.
+     *
+     * @return array{default_provider: string, configured: bool, providers: array<string, array{configured: bool, model: string, saved_model: ?string, saved_model_retired: bool}>, last_error: ?array<string, mixed>}
+     */
+    public function healthSnapshot(): array
+    {
+        $available = $this->getAvailableProviders();
+        $providers = [];
+
+        foreach ($this->catalog->providers() as $provider) {
+            $providers[$provider] = [
+                'configured' => isset($available[$provider]),
+                'model' => $this->catalog->resolve($provider),
+                'saved_model' => $this->catalog->savedModel($provider),
+                'saved_model_retired' => $this->catalog->savedModelIsRetired($provider),
+            ];
+        }
+
+        $lastError = Cache::get(self::LAST_ERROR_CACHE_KEY);
+
+        return [
+            'default_provider' => $this->getDefaultProvider(),
+            'configured' => isset($available[$this->getDefaultProvider()]),
+            'providers' => $providers,
+            'last_error' => is_array($lastError) ? $lastError : null,
+        ];
+    }
+
+    /**
+     * Whether the given provider (default: the current one) has its key or URL set.
+     */
+    public function isProviderConfigured(?string $provider = null): bool
+    {
+        return isset($this->getAvailableProviders()[$provider ?? $this->provider]);
+    }
+
+    /**
+     * @throws AiNotConfiguredException
+     */
+    private function ensureProviderReady(): void
+    {
+        if ($this->provider === 'ollama') {
+            if (empty($this->baseUrl)) {
+                throw new AiNotConfiguredException(__('Ollama is not configured. Please set the base URL in Settings → Integrations.'), 'ollama');
+            }
+
+            return;
+        }
+
+        if (empty($this->apiKey)) {
+            throw new AiNotConfiguredException(__('AI is not configured. Please add your API key in Settings → Integrations.'), $this->provider);
+        }
+    }
+
+    /**
+     * When the default provider isn't configured but another one is, use that one
+     * (results report the provider actually used). An explicit setProvider() choice
+     * is kept and fails instead.
+     *
+     * @throws AiNotConfiguredException
+     */
+    private function useUsableProvider(): void
+    {
+        if (! $this->providerExplicit && ! $this->isProviderConfigured()) {
+            $available = $this->getAvailableProviders();
+
+            if ($available !== []) {
+                $this->provider = (string) array_key_first($available);
+                $this->setProviderConfig();
+            }
+        }
+
+        $this->ensureProviderReady();
     }
 
     /**
@@ -137,69 +377,6 @@ class AiContentGeneratorService
     }
 
     /**
-     * @param  array<string, mixed>  $context
-     * @return array<string, string>
-     */
-    private function generateSeoMetaFallback(array $context): array
-    {
-        $title = trim((string) ($context['title'] ?? '')) ?: __('Untitled');
-        $sourceText = trim(strip_tags((string) ($context['content'] ?? '')));
-        if ($sourceText === '') {
-            $sourceText = trim(strip_tags((string) ($context['excerpt'] ?? '')));
-        }
-
-        $description = Str::limit($sourceText, 160);
-        $keywords = $this->guessKeywordsFromTitle($title);
-        $postType = (string) ($context['post_type'] ?? 'post');
-
-        return $this->normalizeSeoPayload([
-            'seo_title' => $title,
-            'seo_description' => $description,
-            'seo_keywords' => $keywords,
-            'seo_og_title' => $title,
-            'seo_og_description' => Str::limit($sourceText, 200),
-            'seo_schema_type' => $postType === 'post' ? 'BlogPosting' : 'WebPage',
-        ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $context
-     * @return array<string, string>
-     */
-    private function parseSeoResponse(Response $response, array $context): array
-    {
-        if (! $response->successful()) {
-            throw new Exception($this->parseApiError($response));
-        }
-
-        $data = $response->json();
-
-        $content = match ($this->provider) {
-            'openai' => $data['choices'][0]['message']['content'] ?? '',
-            'claude' => $data['content'][0]['text'] ?? '',
-            'gemini' => $this->extractGeminiContent($data),
-            'ollama' => $data['message']['content'] ?? '',
-            default => throw new Exception("Unknown provider: {$this->provider}")
-        };
-
-        $cleanedContent = $this->extractJsonFromResponse($content);
-        $parsed = json_decode($cleanedContent, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE || ! is_array($parsed)) {
-            return $this->generateSeoMetaFallback($context);
-        }
-
-        return $this->normalizeSeoPayload([
-            'seo_title' => $parsed['seo_title'] ?? $parsed['title'] ?? ($context['title'] ?? ''),
-            'seo_description' => $parsed['seo_description'] ?? $parsed['description'] ?? '',
-            'seo_keywords' => $parsed['seo_keywords'] ?? $parsed['keywords'] ?? '',
-            'seo_og_title' => $parsed['seo_og_title'] ?? $parsed['og_title'] ?? '',
-            'seo_og_description' => $parsed['seo_og_description'] ?? $parsed['og_description'] ?? '',
-            'seo_schema_type' => $parsed['seo_schema_type'] ?? $parsed['schema_type'] ?? '',
-        ]);
-    }
-
-    /**
      * @param  array<string, mixed>  $payload
      * @return array<string, string>
      */
@@ -212,13 +389,35 @@ class AiContentGeneratorService
         }
 
         return [
-            'seo_title' => Str::limit(trim((string) ($payload['seo_title'] ?? '')), 60, ''),
-            'seo_description' => Str::limit(trim((string) ($payload['seo_description'] ?? '')), 160, ''),
+            'seo_title' => $this->limitAtWord((string) ($payload['seo_title'] ?? ''), 60),
+            'seo_description' => $this->limitAtWord((string) ($payload['seo_description'] ?? ''), 160),
             'seo_keywords' => Str::limit(trim((string) ($payload['seo_keywords'] ?? '')), 500, ''),
-            'seo_og_title' => Str::limit(trim((string) ($payload['seo_og_title'] ?? '')), 70, ''),
-            'seo_og_description' => Str::limit(trim((string) ($payload['seo_og_description'] ?? '')), 200, ''),
+            'seo_og_title' => $this->limitAtWord((string) ($payload['seo_og_title'] ?? ''), 70),
+            'seo_og_description' => $this->limitAtWord((string) ($payload['seo_og_description'] ?? ''), 200),
             'seo_schema_type' => $schemaType,
         ];
+    }
+
+    /**
+     * Shorten to at most $limit characters, ending on a whole word (multibyte safe).
+     */
+    private function limitAtWord(string $text, int $limit): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+
+        if (mb_strlen($text) <= $limit) {
+            return $text;
+        }
+
+        $cut = mb_substr($text, 0, $limit + 1);
+        $lastSpace = mb_strrpos($cut, ' ');
+
+        // Only back up to a space when it doesn't throw away most of the text.
+        $cut = $lastSpace !== false && $lastSpace >= (int) ($limit * 0.6)
+            ? mb_substr($cut, 0, $lastSpace)
+            : mb_substr($text, 0, $limit);
+
+        return rtrim($cut, " \t,;:-–—");
     }
 
     private function guessKeywordsFromTitle(string $title): string
@@ -282,64 +481,104 @@ Rules:
         };
     }
 
-    private function sendRequest(string $systemPrompt, string $userPrompt): Response
-    {
+    private function sendRequest(
+        string $systemPrompt,
+        string $userPrompt,
+        ?int $maxTokens = null,
+        ?float $temperature = null,
+        bool $json = false,
+    ): Response {
+        $maxTokens ??= $this->getMaxTokens();
+        $temperature ??= 0.7;
+
         return match ($this->provider) {
-            'openai' => $this->sendOpenAiRequest($systemPrompt, $userPrompt),
-            'claude' => $this->sendClaudeRequest($systemPrompt, $userPrompt),
-            'gemini' => $this->sendGeminiRequest($systemPrompt, $userPrompt),
-            'ollama' => $this->sendOllamaRequest($systemPrompt, $userPrompt),
-            default => throw new Exception("Unsupported provider: {$this->provider}")
+            'openai' => $this->sendOpenAiRequest($systemPrompt, $userPrompt, $maxTokens, $temperature, $json),
+            'claude' => $this->sendClaudeRequest($systemPrompt, $userPrompt, $maxTokens),
+            'gemini' => $this->sendGeminiRequest($systemPrompt, $userPrompt, $maxTokens, $temperature, $json),
+            'ollama' => $this->sendOllamaRequest($systemPrompt, $userPrompt, $maxTokens, $temperature, $json),
+            default => throw new AiNotConfiguredException(__('Unsupported AI provider: :provider', ['provider' => (string) $this->provider]), $this->provider)
         };
     }
 
-    private function sendOpenAiRequest(string $systemPrompt, string $userPrompt): Response
+    private function sendOpenAiRequest(string $systemPrompt, string $userPrompt, int $maxTokens, float $temperature, bool $json): Response
     {
-        $model = config('settings.ai_openai_model') ?: config('ai.openai.model', 'gpt-6-luna');
+        $payload = [
+            'model' => $this->currentModel(),
+            'messages' => [
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => $userPrompt],
+            ],
+            'temperature' => $temperature,
+            'max_tokens' => $maxTokens,
+        ];
+
+        if ($json) {
+            $payload['response_format'] = ['type' => 'json_object'];
+        }
 
         return Http::withHeaders([
             'Authorization' => 'Bearer ' . $this->apiKey,
             'Content-Type' => 'application/json',
-        ])->timeout(60)
-            ->post(
-                'https://api.openai.com/v1/chat/completions',
-                [
-                    'model' => $model,
-                    'messages' => [
-                        ['role' => 'system', 'content' => $systemPrompt],
-                        ['role' => 'user', 'content' => $userPrompt],
-                    ],
-                    'temperature' => 0.7,
-                    'max_tokens' => $this->getMaxTokens(),
-                ]
-            );
+        ])->timeout(60)->post('https://api.openai.com/v1/chat/completions', $payload);
     }
 
-    private function sendClaudeRequest(string $systemPrompt, string $userPrompt): Response
+    private function sendClaudeRequest(string $systemPrompt, string $userPrompt, int $maxTokens): Response
     {
-        $model = config('settings.ai_claude_model') ?: config('ai.anthropic.model', 'claude-3-haiku-20240307');
+        return $this->postToClaude($this->claudePayload([
+            'max_tokens' => $maxTokens,
+            'system' => $systemPrompt,
+            'messages' => [
+                ['role' => 'user', 'content' => $userPrompt],
+            ],
+        ]));
+    }
 
+    /**
+     * Claude request body for the current model. Current Claude models reject sampling
+     * parameters such as temperature, and their thinking counts toward max_tokens, so the
+     * body never carries temperature and max_tokens has a floor.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function claudePayload(array $payload): array
+    {
+        unset($payload['temperature'], $payload['top_p'], $payload['top_k']);
+
+        $payload['model'] = $this->currentModel();
+        $payload['max_tokens'] = max((int) ($payload['max_tokens'] ?? 0), self::CLAUDE_MIN_MAX_TOKENS);
+
+        $modelMax = $this->catalog->maxOutputTokens('claude', $payload['model']);
+        if ($modelMax !== null) {
+            $payload['max_tokens'] = min($payload['max_tokens'], $modelMax);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function postToClaude(array $payload): Response
+    {
         return Http::withHeaders([
             'x-api-key' => $this->apiKey,
             'Content-Type' => 'application/json',
             'anthropic-version' => '2023-06-01',
-        ])->timeout(60)
-            ->post(
-                'https://api.anthropic.com/v1/messages',
-                [
-                    'model' => $model,
-                    'max_tokens' => $this->getMaxTokens(),
-                    'system' => $systemPrompt,
-                    'messages' => [
-                        ['role' => 'user', 'content' => $userPrompt],
-                    ],
-                ]
-            );
+        ])->timeout(120)->post('https://api.anthropic.com/v1/messages', $payload);
     }
 
-    private function sendGeminiRequest(string $systemPrompt, string $userPrompt): Response
+    private function sendGeminiRequest(string $systemPrompt, string $userPrompt, int $maxTokens, float $temperature, bool $json): Response
     {
-        $model = config('settings.ai_gemini_model') ?: config('ai.gemini.model', 'gemini-2.0-flash');
+        $model = $this->currentModel();
+        $generationConfig = [
+            'temperature' => $temperature,
+            'maxOutputTokens' => $maxTokens,
+        ];
+
+        if ($json) {
+            $generationConfig['responseMimeType'] = 'application/json';
+        }
 
         return Http::withHeaders([
             'Content-Type' => 'application/json',
@@ -355,55 +594,39 @@ Rules:
                             ],
                         ],
                     ],
-                    'generationConfig' => [
-                        'temperature' => 0.7,
-                        'maxOutputTokens' => $this->getMaxTokens(),
-                        'responseMimeType' => 'application/json',
-                    ],
+                    'generationConfig' => $generationConfig,
                 ]
             );
     }
 
-    private function sendOllamaRequest(string $systemPrompt, string $userPrompt): Response
+    private function sendOllamaRequest(string $systemPrompt, string $userPrompt, int $maxTokens, float $temperature, bool $json): Response
     {
-        $model = config('settings.ai_ollama_model') ?: config('ai.ollama.model', 'llama3.2');
         $baseUrl = $this->safeOllamaBaseUrl();
+        $payload = [
+            'model' => $this->currentModel(),
+            'messages' => [
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => $userPrompt],
+            ],
+            'stream' => false,
+            'options' => [
+                'num_predict' => $maxTokens,
+                'temperature' => $temperature,
+            ],
+        ];
+
+        if ($json) {
+            $payload['format'] = 'json';
+        }
 
         return Http::timeout(120)
             ->withoutRedirecting()
-            ->post(
-                "{$baseUrl}/api/chat",
-                [
-                    'model' => $model,
-                    'messages' => [
-                        ['role' => 'system', 'content' => $systemPrompt],
-                        ['role' => 'user', 'content' => $userPrompt],
-                    ],
-                    'stream' => false,
-                    'format' => 'json',
-                    'options' => [
-                        'num_predict' => $this->getMaxTokens(),
-                        'temperature' => 0.7,
-                    ],
-                ]
-            );
+            ->post("{$baseUrl}/api/chat", $payload);
     }
 
     private function parseResponse(Response $response): array
     {
-        if (! $response->successful()) {
-            throw new Exception($this->parseApiError($response));
-        }
-
-        $data = $response->json();
-
-        $content = match ($this->provider) {
-            'openai' => $data['choices'][0]['message']['content'] ?? '',
-            'claude' => $data['content'][0]['text'] ?? '',
-            'gemini' => $this->extractGeminiContent($data),
-            'ollama' => $data['message']['content'] ?? '',
-            default => throw new Exception("Unknown provider: {$this->provider}")
-        };
+        $content = $this->extractText($response);
 
         // Clean the content - remove markdown code blocks if present
         $cleanedContent = $this->extractJsonFromResponse($content);
@@ -462,6 +685,89 @@ Rules:
             'excerpt' => 'Generated excerpt from AI',
             'content' => $content,
         ];
+    }
+
+    /**
+     * The reply text from a provider response.
+     *
+     * @throws AiProviderException on an HTTP error or an empty reply
+     */
+    private function extractText(Response $response): string
+    {
+        if (! $response->successful()) {
+            $providerError = data_get($response->json(), 'error.message', data_get($response->json(), 'error'));
+
+            throw $this->recordFailure(new AiProviderException(
+                $this->parseApiError($response),
+                $this->provider,
+                $this->currentModel(),
+                $response->status(),
+            ), is_string($providerError) ? Str::limit($providerError, 300) : null);
+        }
+
+        $data = $response->json() ?? [];
+
+        $content = match ($this->provider) {
+            'openai' => (string) data_get($data, 'choices.0.message.content', ''),
+            'claude' => $this->extractClaudeText($data),
+            'gemini' => $this->extractGeminiContent($data),
+            'ollama' => (string) data_get($data, 'message.content', ''),
+            default => '',
+        };
+
+        if (trim($content) === '') {
+            throw $this->recordFailure(new AiProviderException(
+                __('The AI provider returned an empty reply.'),
+                $this->provider,
+                $this->currentModel(),
+                $response->status(),
+            ));
+        }
+
+        return $content;
+    }
+
+    /**
+     * Claude replies can start with thinking blocks; the answer is in the text blocks.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function extractClaudeText(array $data): string
+    {
+        $text = '';
+
+        foreach ((array) ($data['content'] ?? []) as $block) {
+            if (is_array($block) && ($block['type'] ?? null) === 'text') {
+                $text .= (string) ($block['text'] ?? '');
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Remember the failure for site health, then hand the exception back to throw.
+     */
+    private function recordFailure(AiProviderException $exception, ?string $providerError = null): AiProviderException
+    {
+        Cache::put(self::LAST_ERROR_CACHE_KEY, [
+            'provider' => $exception->provider,
+            'model' => $exception->model,
+            'status' => $exception->status,
+            'message' => $exception->getMessage(),
+            'at' => now()->toIso8601String(),
+        ], now()->addDays(7));
+
+        Log::warning('AI provider call failed', [
+            'provider' => $exception->provider,
+            'model' => $exception->model,
+            'status' => $exception->status,
+            'error' => $exception->getMessage(),
+            // The provider's own wording tells an invalid key apart from a key without access.
+            'provider_error' => $providerError,
+        ]);
+
+        return $exception;
     }
 
     /**
@@ -549,8 +855,20 @@ Rules:
             $errorType = $body['error']['type'] ?? '';
 
             // Map common error types to user-friendly messages
-            if (str_contains($errorMessage, 'API key') || $errorType === 'invalid_request_error') {
-                return __('AI is not configured. Please add your API key in Settings → Integrations.');
+            if (preg_match('/api[ _-]?key/i', $errorMessage) === 1) {
+                return __('The :provider API key was rejected. Check it in Settings → Integrations.', ['provider' => $this->catalog->label((string) $this->provider)]);
+            }
+
+            // A valid key can still be refused, e.g. by an IP allowlist or missing project permissions.
+            if ($statusCode === 401 || $statusCode === 403) {
+                return __(':provider refused the request: :message', [
+                    'provider' => $this->catalog->label((string) $this->provider),
+                    'message' => $this->truncateMessage($errorMessage),
+                ]);
+            }
+
+            if ($statusCode === 404 || $errorType === 'not_found_error') {
+                return $this->modelNotFoundMessage();
             }
 
             if ($errorType === 'insufficient_quota') {
@@ -567,7 +885,7 @@ Rules:
         // Handle Gemini errors
         if (isset($body['error']['message']) && $this->provider === 'gemini') {
             $errorMessage = $body['error']['message'];
-            if (str_contains($errorMessage, 'API key')) {
+            if (preg_match('/api[ _-]?key/i', $errorMessage) === 1) {
                 return __('Gemini API key is invalid. Please check your API key in settings.');
             }
 
@@ -581,7 +899,7 @@ Rules:
 
                 if (str_contains($errorMessage, 'model') && str_contains($errorMessage, 'not found')) {
                     return __('Ollama model not found. Please ensure the model is installed (run: ollama pull :model)', [
-                        'model' => config('settings.ai_ollama_model') ?: config('ai.ollama.model', 'llama3.2'),
+                        'model' => $this->currentModel(),
                     ]);
                 }
 
@@ -597,11 +915,20 @@ Rules:
         // Handle HTTP status codes
         return match ($statusCode) {
             401 => __('AI service authentication failed. Please contact the administrator.'),
+            404 => $this->modelNotFoundMessage(),
             403 => __('AI service access denied. Please contact the administrator.'),
             429 => __('Too many requests. Please wait a moment and try again.'),
             500, 502, 503 => __('AI service is temporarily unavailable. Please try again later.'),
             default => __('AI service request failed. Please try again.'),
         };
+    }
+
+    private function modelNotFoundMessage(): string
+    {
+        return __('The model ":model" is not available from :provider. Choose another model in Settings → Integrations.', [
+            'model' => $this->currentModel(),
+            'provider' => $this->catalog->label((string) $this->provider),
+        ]);
     }
 
     /**
@@ -621,14 +948,7 @@ Rules:
      */
     public function modifyText(string $text, string $instruction): string
     {
-        // Check if provider is configured before making request
-        if ($this->provider === 'ollama') {
-            if (empty($this->baseUrl)) {
-                throw new Exception(__('Ollama is not configured. Please set the base URL in Settings → Integrations.'));
-            }
-        } elseif (empty($this->apiKey)) {
-            throw new Exception(__('AI is not configured. Please add your API key in Settings → Integrations.'));
-        }
+        $this->ensureProviderReady();
 
         try {
             $systemPrompt = 'You are a helpful writing assistant. Your task is to modify the given text according to the user\'s instruction.
@@ -661,19 +981,7 @@ IMPORTANT RULES:
      */
     private function parseTextResponse(Response $response): string
     {
-        if (! $response->successful()) {
-            throw new Exception($this->parseApiError($response));
-        }
-
-        $data = $response->json();
-
-        $content = match ($this->provider) {
-            'openai' => $data['choices'][0]['message']['content'] ?? '',
-            'claude' => $data['content'][0]['text'] ?? '',
-            'gemini' => $this->extractGeminiContent($data),
-            'ollama' => $data['message']['content'] ?? '',
-            default => throw new Exception("Unknown provider: {$this->provider}")
-        };
+        $content = $this->extractText($response);
 
         // Clean up the response - remove any quotes wrapping the text
         $content = trim($content);
@@ -920,17 +1228,7 @@ IMPORTANT RULES:
      */
     public function chatCompletion(array $messages, ?float $temperature = null, ?int $maxTokens = null): string
     {
-        if (! $this->isConfigured()) {
-            throw new Exception(__('AI is not configured. Please add your API key in Settings → Integrations.'));
-        }
-
-        $available = $this->getAvailableProviders();
-        $provider = $this->getDefaultProvider();
-
-        if (! isset($available[$provider])) {
-            $provider = (string) array_key_first($available);
-            $this->setProvider($provider);
-        }
+        $this->useUsableProvider();
 
         $temperature ??= 0.7;
         $maxTokens ??= min($this->getMaxTokens(), 8000);
@@ -940,28 +1238,10 @@ IMPORTANT RULES:
             'claude' => $this->sendClaudeChatRequest($messages, $temperature, $maxTokens),
             'gemini' => $this->sendGeminiChatRequest($messages, $temperature, $maxTokens),
             'ollama' => $this->sendOllamaChatRequest($messages, $temperature, $maxTokens),
-            default => throw new Exception("Unsupported AI provider: {$this->provider}"),
+            default => throw new AiNotConfiguredException(__('Unsupported AI provider: :provider', ['provider' => (string) $this->provider]), $this->provider),
         };
 
-        if (! $response->successful()) {
-            throw new Exception($this->parseApiError($response));
-        }
-
-        $content = match ($this->provider) {
-            'openai' => (string) data_get($response->json(), 'choices.0.message.content', ''),
-            'claude' => (string) data_get($response->json(), 'content.0.text', ''),
-            'gemini' => $this->extractGeminiContent($response->json()),
-            'ollama' => (string) data_get($response->json(), 'message.content', ''),
-            default => '',
-        };
-
-        $content = trim($content);
-
-        if ($content === '') {
-            throw new Exception(__('The AI provider returned an empty reply.'));
-        }
-
-        return $content;
+        return trim($this->extractText($response));
     }
 
     /**
@@ -969,7 +1249,7 @@ IMPORTANT RULES:
      */
     private function sendOpenAiChatRequest(array $messages, float $temperature, int $maxTokens): Response
     {
-        $model = config('settings.ai_openai_model') ?: config('ai.openai.model', 'gpt-6-luna');
+        $model = $this->currentModel();
 
         return Http::withHeaders([
             'Authorization' => 'Bearer '.$this->apiKey,
@@ -987,7 +1267,6 @@ IMPORTANT RULES:
      */
     private function sendClaudeChatRequest(array $messages, float $temperature, int $maxTokens): Response
     {
-        $model = config('settings.ai_claude_model') ?: config('ai.anthropic.model', 'claude-3-haiku-20240307');
         $system = '';
         $conversation = [];
 
@@ -1004,10 +1283,9 @@ IMPORTANT RULES:
             ];
         }
 
+        // $temperature is accepted for a uniform signature; claudePayload() drops it.
         $payload = [
-            'model' => $model,
             'max_tokens' => $maxTokens,
-            'temperature' => $temperature,
             'messages' => $conversation,
         ];
 
@@ -1015,11 +1293,7 @@ IMPORTANT RULES:
             $payload['system'] = $system;
         }
 
-        return Http::withHeaders([
-            'x-api-key' => $this->apiKey,
-            'Content-Type' => 'application/json',
-            'anthropic-version' => '2023-06-01',
-        ])->timeout(60)->post('https://api.anthropic.com/v1/messages', $payload);
+        return $this->postToClaude($this->claudePayload($payload));
     }
 
     /**
@@ -1027,7 +1301,7 @@ IMPORTANT RULES:
      */
     private function sendGeminiChatRequest(array $messages, float $temperature, int $maxTokens): Response
     {
-        $model = config('settings.ai_gemini_model') ?: config('ai.gemini.model', 'gemini-2.0-flash');
+        $model = $this->currentModel();
         $contents = [];
 
         foreach ($messages as $message) {
@@ -1088,7 +1362,7 @@ IMPORTANT RULES:
      */
     private function sendOllamaChatRequest(array $messages, float $temperature, int $maxTokens): Response
     {
-        $model = config('settings.ai_ollama_model') ?: config('ai.ollama.model', 'llama3.2');
+        $model = $this->currentModel();
         $baseUrl = $this->safeOllamaBaseUrl();
 
         return Http::timeout(120)->withoutRedirecting()->post("{$baseUrl}/api/chat", [

@@ -10,6 +10,8 @@ use App\Http\Controllers\Backend\DashboardController;
 use App\Http\Controllers\Backend\DuplicateEmailTemplateController;
 use App\Http\Controllers\Backend\EditorController;
 use App\Http\Controllers\Backend\EmailConnectionController;
+use App\Http\Controllers\Backend\AiModelCatalogController;
+use App\Http\Controllers\Backend\AiSettingsController;
 use App\Http\Controllers\Backend\EmailSettingController;
 use App\Http\Controllers\Backend\EmailTemplateController;
 use App\Http\Controllers\Backend\InboundEmailConnectionController;
@@ -118,6 +120,12 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => ['auth', 'v
         Route::delete('/remove-image', [SettingController::class, 'removeImage'])->name('settings.remove-image');
         Route::get('logs/download', [StorageLogController::class, 'download'])->name('settings.logs.download');
 
+        Route::post('ai/test-connection', [AiSettingsController::class, 'testConnection'])->name('settings.ai.test-connection');
+        Route::get('ai-models', [AiModelCatalogController::class, 'index'])->name('settings.ai-models.index');
+        Route::post('ai-models', [AiModelCatalogController::class, 'store'])->name('settings.ai-models.store');
+        Route::patch('ai-models', [AiModelCatalogController::class, 'update'])->name('settings.ai-models.update');
+        Route::post('ai-models/reset', [AiModelCatalogController::class, 'reset'])->name('settings.ai-models.reset');
+        Route::post('ai-models/auto-swap', [AiModelCatalogController::class, 'autoSwap'])->name('settings.ai-models.auto-swap');
         Route::get('mcp', [McpSettingsController::class, 'index'])->name('settings.mcp.index');
         Route::post('mcp/tokens', [McpTokenController::class, 'store'])->name('settings.mcp.tokens.store');
         Route::delete('mcp/tokens/{tokenId}', [McpTokenController::class, 'destroy'])->name('settings.mcp.tokens.destroy');

@@ -124,5 +124,7 @@
     >
         @include('backend.layouts.partials.sidebar.menu')
     </div>
+
+    @include('backend.layouts.partials.sidebar.upgrade-prompt')
 </aside>
 <!-- End Sidebar -->

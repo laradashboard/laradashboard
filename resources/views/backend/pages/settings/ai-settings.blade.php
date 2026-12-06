@@ -145,21 +145,15 @@
                             </div>
                         </div>
                         <div>
-                            <label for="ai_openai_model" class="form-label text-sm">
-                                {{ __('Model') }}
-                            </label>
-                            <select name="ai_openai_model" id="ai_openai_model" class="form-control text-sm">
-                                @php $currentOpenaiModel = config('settings.ai_openai_model') ?: config('ai.openai.model', 'gpt-6-luna'); @endphp
-                                <option value="gpt-6-luna" {{ $currentOpenaiModel == 'gpt-6-luna' ? 'selected' : '' }}>GPT-6 Luna ({{ __('Fast & Affordable') }})</option>
-                                <option value="gpt-6-sol" {{ $currentOpenaiModel == 'gpt-6-sol' ? 'selected' : '' }}>GPT-6 Sol ({{ __('Most Capable') }})</option>
-                            </select>
+                            @include('backend.pages.settings.partials.ai-model-select', ['provider' => 'openai'])
                         </div>
                     </div>
-                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
+                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50 flex items-center justify-between gap-2">
                         <a href="https://platform.openai.com/api-keys" target="_blank" class="inline-flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300 transition-colors">
                             <iconify-icon icon="lucide:external-link" width="12" height="12"></iconify-icon>
                             {{ __('Get API Key') }}
                         </a>
+                        @include('backend.pages.settings.partials.ai-test-connection', ['provider' => 'openai'])
                     </div>
                 </div>
             </div>
@@ -225,22 +219,15 @@
                             </div>
                         </div>
                         <div>
-                            <label for="ai_claude_model" class="form-label text-sm">
-                                {{ __('Model') }}
-                            </label>
-                            <select name="ai_claude_model" id="ai_claude_model" class="form-control text-sm">
-                                @php $currentClaudeModel = config('settings.ai_claude_model') ?: config('ai.anthropic.model', 'claude-3-haiku-20240307'); @endphp
-                                <option value="claude-3-haiku-20240307" {{ $currentClaudeModel == 'claude-3-haiku-20240307' ? 'selected' : '' }}>Claude 3 Haiku ({{ __('Fast') }})</option>
-                                <option value="claude-3-5-sonnet-20241022" {{ $currentClaudeModel == 'claude-3-5-sonnet-20241022' ? 'selected' : '' }}>Claude 3.5 Sonnet ({{ __('Balanced') }})</option>
-                                <option value="claude-3-opus-20240229" {{ $currentClaudeModel == 'claude-3-opus-20240229' ? 'selected' : '' }}>Claude 3 Opus ({{ __('Most Capable') }})</option>
-                            </select>
+                            @include('backend.pages.settings.partials.ai-model-select', ['provider' => 'claude'])
                         </div>
                     </div>
-                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
+                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50 flex items-center justify-between gap-2">
                         <a href="https://console.anthropic.com/" target="_blank" class="inline-flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700 dark:text-orange-400 dark:hover:text-orange-300 transition-colors">
                             <iconify-icon icon="lucide:external-link" width="12" height="12"></iconify-icon>
                             {{ __('Get API Key') }}
                         </a>
+                        @include('backend.pages.settings.partials.ai-test-connection', ['provider' => 'claude'])
                     </div>
                 </div>
             </div>
@@ -306,23 +293,15 @@
                             </div>
                         </div>
                         <div>
-                            <label for="ai_gemini_model" class="form-label text-sm">
-                                {{ __('Model') }}
-                            </label>
-                            <select name="ai_gemini_model" id="ai_gemini_model" class="form-control text-sm">
-                                @php $currentGeminiModel = config('settings.ai_gemini_model') ?: config('ai.gemini.model', 'gemini-2.0-flash'); @endphp
-                                <option value="gemini-2.0-flash" {{ $currentGeminiModel == 'gemini-2.0-flash' ? 'selected' : '' }}>Gemini 2.0 Flash ({{ __('Recommended') }})</option>
-                                <option value="gemini-1.5-pro-latest" {{ $currentGeminiModel == 'gemini-1.5-pro-latest' ? 'selected' : '' }}>Gemini 1.5 Pro ({{ __('Most Capable') }})</option>
-                                <option value="gemini-1.5-flash-latest" {{ $currentGeminiModel == 'gemini-1.5-flash-latest' ? 'selected' : '' }}>Gemini 1.5 Flash ({{ __('Fast') }})</option>
-                                <option value="gemini-1.5-flash-8b-latest" {{ $currentGeminiModel == 'gemini-1.5-flash-8b-latest' ? 'selected' : '' }}>Gemini 1.5 Flash-8B ({{ __('Lightweight') }})</option>
-                            </select>
+                            @include('backend.pages.settings.partials.ai-model-select', ['provider' => 'gemini'])
                         </div>
                     </div>
-                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
+                    <div class="mt-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50 flex items-center justify-between gap-2">
                         <a href="https://aistudio.google.com/apikey" target="_blank" class="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors">
                             <iconify-icon icon="lucide:external-link" width="12" height="12"></iconify-icon>
                             {{ __('Get API Key') }}
                         </a>
+                        @include('backend.pages.settings.partials.ai-test-connection', ['provider' => 'gemini'])
                     </div>
                 </div>
             </div>
@@ -409,6 +388,7 @@
                             <iconify-icon icon="lucide:library" width="12" height="12"></iconify-icon>
                             {{ __('Model Library') }}
                         </a>
+                        @include('backend.pages.settings.partials.ai-test-connection', ['provider' => 'ollama'])
                     </div>
                 </div>
             </div>
@@ -420,38 +400,77 @@
 {!! Hook::applyFilters(SettingFilterHook::SETTINGS_AI_INTEGRATIONS_TAB_AFTER_SECTION_END, '') !!}
 
 <script>
-// Token limits per provider (based on max output tokens)
+// Token limits per provider (based on max output tokens). Model limits come from config/ai.php.
+@php
+    $aiCatalogForJs = app(\App\Services\Ai\AiModelCatalog::class);
+    $modelTokenLimits = [];
+    foreach (['openai', 'claude', 'gemini'] as $tokenProvider) {
+        $modelTokenLimits[$tokenProvider] = [];
+        foreach ($aiCatalogForJs->options($tokenProvider) as $tokenModelId => $tokenModel) {
+            if (isset($tokenModel['max_output'])) {
+                $modelTokenLimits[$tokenProvider][$tokenModelId] = $tokenModel['max_output'];
+            }
+        }
+    }
+@endphp
+const modelTokenLimits = @json($modelTokenLimits);
 const providerTokenLimits = {
     openai: {
         default: 16384,
-        models: {},
-        hint: 'Output token limit depends on the selected model.'
+        models: modelTokenLimits.openai,
+        hint: @json(__('Output token limit depends on the selected model.'))
     },
     claude: {
         default: 8192,
-        models: {
-            'claude-3-5-sonnet-20241022': 8192,
-            'claude-3-haiku-20240307': 4096,
-            'claude-3-opus-20240229': 4096
-        },
-        hint: 'Claude 3.5 Sonnet supports up to 8K output tokens.'
+        models: modelTokenLimits.claude,
+        hint: @json(__('Current Claude models support up to 128K output tokens. Thinking counts toward this limit.'))
     },
     gemini: {
         default: 8192,
-        models: {
-            'gemini-2.0-flash': 8192,
-            'gemini-1.5-pro-latest': 8192,
-            'gemini-1.5-flash-latest': 8192,
-            'gemini-1.5-flash-8b-latest': 8192
-        },
-        hint: 'Gemini models support up to 8K output tokens.'
+        models: modelTokenLimits.gemini,
+        hint: @json(__('Output token limit depends on the selected Gemini model.'))
     },
     ollama: {
         default: 4096,
         models: {},
-        hint: 'Ollama token limit depends on model and available memory.'
+        hint: @json(__('Ollama token limit depends on model and available memory.'))
     }
 };
+
+// Check a provider with its saved settings (Settings → Integrations → Test connection).
+async function testAiConnection(provider, button) {
+    const wrapper = button.closest('[data-ai-test-connection]');
+    const result = wrapper ? wrapper.querySelector('[data-ai-test-result]') : null;
+    const setResult = (text, tone) => {
+        if (!result) return;
+        result.textContent = text;
+        result.className = 'text-xs ' + (tone === 'ok'
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : tone === 'error' ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400');
+    };
+
+    button.disabled = true;
+    setResult(@json(__('Testing…')), 'muted');
+
+    try {
+        const response = await fetch(@json(route('admin.settings.ai.test-connection')), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ provider }),
+        });
+        const data = await response.json();
+        setResult(data.message || (data.ok ? @json(__('Connected.')) : @json(__('Connection failed.'))), data.ok ? 'ok' : 'error');
+    } catch (error) {
+        setResult(@json(__('Connection failed.')), 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
 
 function updateTokenLimits() {
     const providerSelect = document.getElementById('ai_default_provider');

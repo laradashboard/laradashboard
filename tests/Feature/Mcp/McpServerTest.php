@@ -15,6 +15,7 @@ use App\Services\Builder\PostImageService;
 use App\Services\Mcp\McpTokenService;
 use App\Services\Mcp\McpSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Permission;
 
 pest()->use(RefreshDatabase::class);
@@ -160,7 +161,15 @@ test('create post tool prepends image block when image generation succeeds', fun
     expect(collect($post?->design_json['blocks'] ?? [])->pluck('type')->all())->toContain('image');
 });
 
-test('generate seo meta tool generates metadata for a post', function () {
+test('generate seo meta tool saves ai metadata for a post', function () {
+    config(['settings.ai_default_provider' => 'openai', 'settings.ai_openai_api_key' => 'sk-test']);
+    Http::fake(['https://api.openai.com/*' => Http::response([
+        'choices' => [['message' => ['content' => json_encode([
+            'seo_title' => 'SEO MCP Post: a practical guide',
+            'seo_description' => 'A practical guide to SEO for MCP posts, with examples you can reuse today.',
+        ])]]],
+    ])]);
+
     $post = Post::factory()->create([
         'title' => 'SEO MCP Post',
         'content' => '<p>Content for SEO generation.</p>',
@@ -171,7 +180,46 @@ test('generate seo meta tool generates metadata for a post', function () {
     LaraDashboardServer::actingAs($this->user, 'sanctum')
         ->tool(GenerateSeoMetaTool::class, ['post_id' => $post->id])
         ->assertOk()
-        ->assertSee('SEO meta generated successfully');
+        ->assertSee('SEO meta generated successfully')
+        ->assertSee('"source":"ai"', false);
+
+    expect($post->fresh()->getMeta('seo_title'))->toBe('SEO MCP Post: a practical guide');
+});
+
+test('generate seo meta tool returns an error and saves nothing when ai is unavailable', function () {
+    config(['settings.ai_openai_api_key' => null, 'ai.openai.api_key' => null, 'settings.ai_claude_api_key' => null, 'ai.anthropic.api_key' => null, 'settings.ai_gemini_api_key' => null, 'ai.gemini.api_key' => null, 'settings.ai_ollama_base_url' => null, 'ai.ollama.base_url' => null]);
+
+    $post = Post::factory()->create([
+        'title' => 'SEO MCP Post',
+        'content' => '<p>Content for SEO generation.</p>',
+        'user_id' => $this->user->id,
+        'post_type' => 'post',
+    ]);
+
+    LaraDashboardServer::actingAs($this->user, 'sanctum')
+        ->tool(GenerateSeoMetaTool::class, ['post_id' => $post->id])
+        ->assertHasErrors(['nothing was saved']);
+
+    expect($post->fresh()->getMeta('seo_title'))->toBeNull();
+});
+
+test('generate seo meta tool saves labelled fallback metadata only when allowed', function () {
+    config(['settings.ai_openai_api_key' => null, 'ai.openai.api_key' => null, 'settings.ai_claude_api_key' => null, 'ai.anthropic.api_key' => null, 'settings.ai_gemini_api_key' => null, 'ai.gemini.api_key' => null, 'settings.ai_ollama_base_url' => null, 'ai.ollama.base_url' => null]);
+
+    $post = Post::factory()->create([
+        'title' => 'SEO MCP Post',
+        'content' => '<p>Content for SEO generation.</p>',
+        'user_id' => $this->user->id,
+        'post_type' => 'post',
+    ]);
+
+    LaraDashboardServer::actingAs($this->user, 'sanctum')
+        ->tool(GenerateSeoMetaTool::class, ['post_id' => $post->id, 'allow_fallback' => true])
+        ->assertOk()
+        ->assertSee('AI was unavailable')
+        ->assertSee('"source":"fallback"', false);
+
+    expect($post->fresh()->getMeta('seo_title'))->toBe('SEO MCP Post');
 });
 
 test('admin cannot create mcp agent token when mcp is disabled', function () {

@@ -141,7 +141,15 @@ For local development, you can store the token in an env var (`LARADASHBOARD_MCP
 
 ## 📝 Changelog
 
-> **Latest release:** [v1.5.4](https://github.com/laradashboard/laradashboard/releases/tag/v1.5.4) • [Full changelog →](CHANGELOG.md) • [All GitHub releases](https://github.com/laradashboard/laradashboard/releases)
+> **Latest release:** [v1.6.0](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.0) • [Full changelog →](CHANGELOG.md) • [All GitHub releases](https://github.com/laradashboard/laradashboard/releases)
+
+**[v1.6.0] — 2026-12-06**
+-   **New:** AI Models screen to add, hide, retire and set default models per provider; retired saved models are swapped for the provider default automatically.
+-   **New:** "Test connection" button on Settings → Integrations and `php artisan ai:check` to verify AI keys and models.
+-   **New:** MCP `get-site-health` reports AI provider and model status and the last AI error.
+-   **New:** Sidebar "Upgrade to Pro" card, shown only when no premium module is enabled.
+-   **Change:** AI fails loudly: clear errors naming the provider and model, and nothing is saved when AI SEO generation fails. MCP `generate-seo-meta` needs `allow_fallback=true` to accept non-AI meta.
+-   **Change:** Claude defaults to `claude-opus-5-5`, Gemini to `gemini-3.6-flash`; older Claude 3.x, Gemini 1.5 and GPT-4/3.5 IDs are retired.
 
 **[v1.5.4] — 2026-11-17**
 -   **Feature:** Scheduled posts and pages publish automatically (`posts:publish-scheduled`, every minute; needs the scheduler cron).

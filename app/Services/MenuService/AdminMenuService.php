@@ -229,6 +229,13 @@ class AdminMenuService
                     'permissions' => 'settings.edit',
                 ],
                 [
+                    'label' => __('AI Models'),
+                    'route' => route('admin.settings.ai-models.index'),
+                    'active' => Route::is('admin.settings.ai-models.*'),
+                    'priority' => 23,
+                    'permissions' => 'settings.edit',
+                ],
+                [
                     'label' => __('Menus'),
                     'route' => route('admin.menus.index'),
                     'active' => Route::is('admin.menus.*'),
