@@ -996,10 +996,10 @@ class InstallationService
             return ['success' => false, 'message' => __('Untrusted module download source.')];
         }
 
-        $tempPath = null;
+        // Set before the try so the catch block can always clean it up.
+        $tempPath = storage_path('app/modules_temp/' . uniqid('install_', true));
 
         try {
-            $tempPath = storage_path('app/modules_temp/' . uniqid('install_', true));
             File::ensureDirectoryExists($tempPath);
             $zipPath = $tempPath . '/module.zip';
 
@@ -1083,7 +1083,7 @@ class InstallationService
 
             return ['success' => true, 'message' => __('Module installed successfully.')];
         } catch (\Exception $e) {
-            if ($tempPath !== null && File::isDirectory($tempPath)) {
+            if (File::isDirectory($tempPath)) {
                 File::deleteDirectory($tempPath);
             }
 
