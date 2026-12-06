@@ -21,6 +21,8 @@
 
 **[🌐 Website](https://laradashboard.com) • [🚀 Live Demo](https://laradashboard.com/try-demo/) • [📖 Documentation](https://laradashboard.com/docs/) • [🧩 Marketplace](https://laradashboard.com) • [💬 Community](https://www.facebook.com/groups/laradashboard)**
 
+<sub>Transactional email powered by <a href="https://sendlayer.com/?utm_source=laradashboard&utm_campaign=opensource-sponsorship">SendLayer</a> · <a href="https://laradashboard.com/docs/main/user-guide/email-setup">Email setup guide</a></sub>
+
 </div>
 
 ---
@@ -508,6 +510,8 @@ MAIL_FROM_NAME="${APP_NAME}"
 Browse Emails - http://localhost:8025
 
 >[!NOTE] You can also create custom Email connection from Email Connections page.
+
+For production, connect any SMTP provider from **Settings → Emails → Outbound**. See the [Email setup guide](https://laradashboard.com/docs/main/user-guide/email-setup) for a step-by-step walkthrough with [SendLayer](https://sendlayer.com/?utm_source=laradashboard&utm_campaign=opensource-sponsorship) and settings for other providers.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
