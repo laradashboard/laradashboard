@@ -54,7 +54,10 @@ class AiModelCatalogController extends Controller
 
     public function update(UpdateAiModelRequest $request): RedirectResponse
     {
-        ['provider' => $provider, 'model' => $model, 'action' => $action] = $request->validated();
+        $data = $request->validated();
+        $provider = (string) $data['provider'];
+        $model = (string) $data['model'];
+        $action = (string) $data['action'];
 
         match ($action) {
             'hide' => $this->overrides->setHidden($provider, $model, true),
@@ -63,6 +66,8 @@ class AiModelCatalogController extends Controller
             'restore' => $this->overrides->setRetired($provider, $model, false),
             'make_default' => $this->overrides->setDefault($provider, $model),
             'delete' => $this->overrides->removeModel($provider, $model),
+            // Unreachable: UpdateAiModelRequest only accepts the actions above.
+            default => throw new \InvalidArgumentException("Unknown AI model action: {$action}"),
         };
 
         $this->log($action, $provider, $model);
