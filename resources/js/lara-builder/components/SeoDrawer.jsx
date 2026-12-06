@@ -332,11 +332,16 @@ function SeoDrawer({
             }
 
             if (showToast) {
-                showToast(
-                    "success",
-                    __("SEO Generated"),
-                    __("SEO metadata has been filled in. Review and save when ready.")
-                );
+                // The server falls back to non-AI metadata when AI is unavailable and says why.
+                if (data.meta?.source === "fallback") {
+                    showToast("warning", __("AI Unavailable"), data.message);
+                } else {
+                    showToast(
+                        "success",
+                        __("SEO Generated"),
+                        __("SEO metadata has been filled in. Review and save when ready.")
+                    );
+                }
             }
         } catch (error) {
             const message =
