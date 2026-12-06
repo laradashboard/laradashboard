@@ -24,6 +24,53 @@ All notable changes to **Lara Dashboard** are documented in this file. This proj
 - **Change:** Claude defaults to `claude-opus-5-5` (Sonnet 5.5 and Haiku 5.5 are also offered, up to 128K output tokens), and Gemini defaults to `gemini-3.6-flash`. Claude 3.x and Gemini 1.5 model IDs, as well as the GPT-4o, GPT-4 and GPT-3.5 IDs, are listed as retired. Claude requests no longer send `temperature`, and they read the text block that follows extended thinking.
 - **Change:** If the default AI provider has no API key, a configured provider is used instead of failing.
 
+## [v1.5.4] — 2026-11-16
+
+### Added
+
+- **Feature:** Scheduled posts and pages now publish themselves. The new `posts:publish-scheduled` command runs every minute from the scheduler and publishes anything whose publish date has arrived. Posts are saved one by one, so observers and hooks run as if an editor had published them. Your server needs the Laravel scheduler cron (`php artisan schedule:run`) running.
+- **Feature:** The LaraBuilder columns block stacks on phones ("stack on mobile", on by default). The editor's tablet and mobile previews now stack the same way the published page does.
+- **Feature:** Large pixel headings (32px and up) shrink on small screens, down to 60% of the chosen size at most, so a big hero headline no longer wraps one word per line on a phone. Desktop sizes stay the same, and the editor preview matches.
+- **Feature:** `Post::plainExcerpt()` returns readable listing text: the saved excerpt, or plain text taken from the rendered content.
+
+### Security
+
+- **Fix:** Remote code execution through the Settings and Theme image uploads (GHSA-r9ch-j892-qrh2). Any user with `settings.edit` (including the default Admin role) could upload a `.php` file as a logo or favicon. It was saved in `public/uploads/settings/` under its own extension, where the web server would run it. Image uploads now only accept jpg, jpeg, png, gif, webp, avif, bmp, ico and svg; the file type is detected on the server and must match the extension, raster images must decode, and SVGs are sanitized before they are saved. Replacing an image only deletes old files inside `uploads/`. The Apache `.htaccess` also refuses to run PHP under `uploads/` and `images/uploads/`. **On Nginx, add a similar rule, and check `public/uploads/` for unexpected `.php`, `.phtml`, `.phar` or `.pht` files** on sites where other users have `settings.edit`.
+- **Fix:** Media file names are escaped everywhere the media library and media picker show them (thumbnails, previews, the view, play and copy buttons, the audio info panel). A file name with HTML or quotes in it could run script in the admin.
+- **Fix:** Post titles, statuses and category names are escaped in the posts and pages list.
+
+### Fixed
+
+- **Fix:** Post excerpts made from LaraBuilder content are no longer empty, and no longer show CSS or script code. The blocks are rendered before the text is taken out.
+- **Fix:** Email template previews (the template's own page, the notification page and the notification form) fill `{variables}` with sample data. The template preview now loads in an isolated frame, so admin styles no longer change how the email looks. Editors still get the raw `{variables}` when they reuse a template's content.
+- **Fix:** The Editor role's default permissions now match the Posts and Pages screens and menu: `post.create`, `post.view`, `post.edit`, `post.publish`, plus `media.view` and `media.create` for featured images. New installs and the role seeder use the same list.
+- **Fix:** Counting post views works on MySQL and MariaDB again. `CAST(... AS INTEGER)` only works on SQLite and PostgreSQL, so MySQL and MariaDB now get `UNSIGNED`.
+- **Fix:** LaraBuilder blocks with empty margin or padding fields no longer output broken CSS such as `margin-top: ;`.
+- **Fix:** Choosing a block from the slash menu with Enter no longer adds an extra empty block, and the `/heading` command text is no longer carried into the new block.
+- **Fix:** Uploading several modules that already exist no longer mixes up the replace dialogs. The upload queue now waits for your decision on each module before it goes on to the next.
+- **Fix:** On pages with a side form (for example tags or stages), the sticky table header no longer sits hundreds of pixels below the table.
+- **Fix:** Image thumbnails in the media library and media picker now show the whole image instead of cropping it.
+- **Fix:** Created and updated dates in data tables stay on one line, and dates from the current year leave out the year (the full timestamp is shown on hover). A scheduled post's date in the posts list is shorter too.
+- **Fix:** The LaraBuilder footer block's default copyright shows the current year instead of 2024.
+- **Change:** The datetime picker has a new `defaultToNow` prop. It is on by default; turn it off so optional dates such as a date of birth start empty instead of today's date.
+- **Fix:** In the builder, empty columns and sections have a clearer drop area, and it can be seen on dark backgrounds.
+
+## [v1.5.3] — 2026-11-15
+
+### Security
+
+- **Fix:** Stored XSS through a custom menu item's link (GHSA-883p-xm36-3p99). A `javascript:` target was rendered straight into the public navigation's `href`. Menu item targets now only accept `http`, `https`, `mailto`, `tel` and `sms` links (or relative ones), checked when saving and again when rendering, so existing items are protected too. Invisible control characters in front of the scheme (e.g. `\x0Cjavascript:`) are stripped before the check, the same way browsers read the link.
+- **Fix:** Social login sign-ups now get the same protections as the registration form (GHSA-w29c-wmgq-hfrc). New accounts created through Google, GitHub and the other providers count toward the per-IP daily registration limit and go through the spam-name and email checks; returning social users are not affected. Before, social sign-up skipped all of these.
+- **Fix:** The Ollama base URL check now recognises cloud metadata addresses written as IPv6 in any notation (GHSA-7447-x4w9-pc4p). `::ffff:a9fe:a9fe`, `0:0:0:0:0:ffff:a9fe:a9fe`, `::a9fe:a9fe` and `64:ff9b::a9fe:a9fe` all mean `169.254.169.254` and are now blocked like the dotted form already was.
+
+### Fixed
+
+- **Fix:** Core upgrades and module installs no longer fail on hosts whose default command-line PHP is older than the site's PHP (common on Hostinger and cPanel/CloudLinux). The background `artisan` and `composer dump-autoload` steps now use a PHP binary that matches the web PHP version instead of `PHP_BINARY`. Set `PHP_CLI_BINARY` (for example `/opt/alt/php84/usr/bin/php`) to choose it yourself.
+
+### Chore
+
+- **Chore:** Laravel 13.40.0.
+
 ## [v1.5.2] — 2026-11-08
 
 ### Security

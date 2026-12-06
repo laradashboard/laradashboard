@@ -151,6 +151,22 @@ For local development, you can store the token in an env var (`LARADASHBOARD_MCP
 -   **Change:** AI fails loudly: clear errors naming the provider and model, and nothing is saved when AI SEO generation fails. MCP `generate-seo-meta` needs `allow_fallback=true` to accept non-AI meta.
 -   **Change:** Claude defaults to `claude-opus-5-5`, Gemini to `gemini-3.6-flash`; older Claude 3.x, Gemini 1.5 and GPT-4/3.5 IDs are retired.
 
+**[v1.5.4] — 2026-11-17**
+-   **Feature:** Scheduled posts and pages publish automatically (`posts:publish-scheduled`, every minute; needs the scheduler cron).
+-   **Feature:** LaraBuilder columns stack on phones, and large headings scale down on small screens; the editor previews match.
+-   **Fix (Security):** Settings and Theme image uploads only accept real image files, closing remote code execution through an uploaded `.php` logo (GHSA-r9ch-j892-qrh2).
+-   **Fix (Security):** Media file names and post list titles/categories are escaped, closing XSS through crafted file names.
+-   **Fix:** Excerpts from LaraBuilder content are no longer empty; email template previews fill variables with sample data and load in an isolated frame.
+-   **Fix:** Editor role defaults include post and media permissions; post view counts work on MySQL/MariaDB.
+-   **Fix:** Builder blocks with empty spacing, slash-menu Enter, module upload conflict queue, sticky table header beside side forms, and media thumbnails.
+
+**[v1.5.3] — 2026-11-15**
+-   **Fix (Security):** Custom menu item links only accept `http`, `https`, `mailto`, `tel`, `sms` or relative URLs, closing a stored XSS in the public navigation (GHSA-883p-xm36-3p99).
+-   **Fix (Security):** Social login sign-ups count toward the per-IP daily registration limit and pass the spam-name and email checks (GHSA-w29c-wmgq-hfrc).
+-   **Fix (Security):** The Ollama base URL check blocks cloud metadata addresses written in any IPv6 notation, e.g. `::ffff:a9fe:a9fe` (GHSA-7447-x4w9-pc4p).
+-   **Fix:** Core upgrades and module installs pick a command-line PHP that matches the site's PHP version; override with `PHP_CLI_BINARY`.
+-   **Chore:** Laravel 13.40.0.
+
 **[v1.5.2] — 2026-11-08**
 -   **Fix (Security):** Ollama base URL is validated and Superadmin-only, closing an SSRF via `generate-seo` (GHSA-47pj-m4xp-74g5).
 -   **Fix (Security):** Secret settings (API keys, passwords, client secrets) are masked in the action log, including existing entries (GHSA-29v7-6x3j-r97q). Rotate secrets saved before this release.
