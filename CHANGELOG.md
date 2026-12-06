@@ -2,9 +2,27 @@
 
 All notable changes to **Lara Dashboard** are documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
-> **Latest release:** [v1.5.2](https://github.com/laradashboard/laradashboard/releases/tag/v1.5.2) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
+> **Latest release:** [v1.6.0](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.0) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
 
 ---
+
+## [v1.6.0] — 2026-12-06
+
+### Added
+
+- **Feature:** AI Models screen (**Settings → AI Models**, `settings.edit`). Admins choose which models each provider (OpenAI, Claude, Gemini, Ollama) offers in the Model pickers on Settings → Integrations: add a model ID as soon as a provider releases it (with an optional label and max output tokens), hide models they don't use, make one the default, mark models as retired, and reset a provider back to the built-in list. Changes are stored as settings, so they survive deploys. Built-in models come from the new `models` / `retired` lists in `config/ai.php`, read by `App\Services\Ai\AiModelCatalog`.
+- **Feature:** Retired models are replaced automatically. If a saved model is marked retired, the provider default is used instead, so AI keeps working after a provider retires a model. Settings → Integrations flags a retired saved model, and the auto-replace can be turned off on the AI Models screen.
+- **Feature:** **Test connection** button on Settings → Integrations. It sends a short request with the saved key and model and shows the provider's reply, model and latency, or the provider's own reason when it refuses the key.
+- **Feature:** `php artisan ai:check [provider] [--all] [--offline]` shows the AI configuration (configured providers, model in use, saved model, default) and the last AI error, then sends a test request. It exits non-zero when a call fails.
+- **Feature:** The MCP `get-site-health` tool now includes AI provider and model status and the last AI error.
+- **Feature:** Sidebar "Upgrade to Pro" card linking to the Pro modules in the marketplace (`/marketplace?type=pro`). It only shows to users with `module.view`, and only when no premium module (CRM, Dashboard Pro) is enabled. Configure or turn it off with `config('laradashboard.upgrade_prompt')` (`UPGRADE_PROMPT_ENABLED`, `UPGRADE_PROMPT_URL`).
+
+### Changed
+
+- **Change:** AI failures are no longer hidden. Unknown models, refused keys, unreachable providers and replies that aren't valid JSON now raise a clear error (`App\Exceptions\Ai\AiProviderException`, `AiNotConfiguredException`) that names the provider and model, and the error is recorded for site health. Before, these silently produced generic output.
+- **Change:** AI SEO generation saves nothing when AI fails. The LaraBuilder SEO drawer still fills the fields from the title and content when AI is unavailable, but now shows an "AI Unavailable" warning with the reason instead of a success message. The MCP `generate-seo-meta` tool returns an error and saves nothing when AI is unavailable, unless you pass `allow_fallback=true`. Its result says which provider and model were used and whether the meta came from AI or the fallback. It keeps existing canonical and robots settings. MCP clients that relied on the silent fallback must now pass `allow_fallback=true`.
+- **Change:** Claude defaults to `claude-opus-5-5` (Sonnet 5.5 and Haiku 5.5 are also offered, up to 128K output tokens), and Gemini defaults to `gemini-3.6-flash`. Claude 3.x and Gemini 1.5 model IDs, as well as the GPT-4o, GPT-4 and GPT-3.5 IDs, are listed as retired. Claude requests no longer send `temperature`, and they read the text block that follows extended thinking.
+- **Change:** If the default AI provider has no API key, a configured provider is used instead of failing.
 
 ## [v1.5.2] — 2026-11-08
 
