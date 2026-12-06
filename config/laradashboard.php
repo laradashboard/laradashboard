@@ -41,6 +41,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Upgrade Prompt
+    |--------------------------------------------------------------------------
+    |
+    | The sidebar "Upgrade now" card. It is shown only when none of the
+    | premium modules below is enabled, and links to the marketplace.
+    |
+    */
+
+    'upgrade_prompt' => [
+        'enabled' => env('UPGRADE_PROMPT_ENABLED', true),
+
+        /*
+         * Module names (case-insensitive). If any is enabled,
+         * the prompt is hidden.
+         */
+        'modules' => ['crm', 'laradashboardpro'],
+
+        'url' => env('UPGRADE_PROMPT_URL', rtrim(env('MARKETPLACE_URL', 'https://laradashboard.com'), '/') . '/marketplace?type=pro'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Module Update Configuration
     |--------------------------------------------------------------------------
     |

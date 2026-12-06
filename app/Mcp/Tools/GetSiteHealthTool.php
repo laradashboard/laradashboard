@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mcp\Tools;
 
 use App\Mcp\Attributes\McpToolMeta;
+use App\Services\AiContentGeneratorService;
 use App\Mcp\Tools\Concerns\InteractsWithMcpAuthorization;
 use App\Services\Mcp\McpSettingsService;
 use App\Services\Modules\ModuleService;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('get-site-health')]
-#[Description('Read-only site snapshot: Laravel version, drivers, MCP status, and installed modules. Use to diagnose missing tools or configuration issues.')]
+#[Description('Read-only site snapshot: Laravel version, drivers, MCP status, AI provider and model status (with the last AI error), and installed modules. Use to diagnose missing tools or configuration issues.')]
 #[McpToolMeta(ability: 'mcp:ops.health.read', permission: 'dashboard.view', group: 'Operations')]
 class GetSiteHealthTool extends Tool
 {
@@ -26,6 +27,7 @@ class GetSiteHealthTool extends Tool
     public function __construct(
         protected McpSettingsService $mcpSettingsService,
         protected ModuleService $moduleService,
+        protected AiContentGeneratorService $aiService,
     ) {
     }
 
@@ -89,6 +91,7 @@ class GetSiteHealthTool extends Tool
                 'enabled' => $this->mcpSettingsService->isEnabled(),
                 'server_url' => $this->mcpSettingsService->serverUrl(),
             ],
+            'ai' => $this->aiService->healthSnapshot(),
             'modules' => [
                 'total' => count($modules),
                 'enabled_count' => count($enabledModules),
