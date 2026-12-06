@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Backend;
 
+use App\Exceptions\Ai\AiException;
 use App\Http\Controllers\Controller;
 use App\Models\Post;
 use App\Services\AiContentGeneratorService;
@@ -171,18 +172,29 @@ class AiContentController extends Controller
                 $this->aiService->setProvider($request->provider);
             }
 
-            $seoMeta = $this->aiService->generateSeoMeta([
+            $context = [
                 'title' => $title,
                 'content' => $request->input('content', ''),
                 'excerpt' => $request->input('excerpt', ''),
                 'slug' => $request->input('slug', ''),
                 'post_type' => $request->input('post_type', 'post'),
-            ]);
+            ];
+
+            try {
+                $result = $this->aiService->seoMeta($context);
+                $message = __('SEO metadata generated successfully.');
+            } catch (AiException $e) {
+                // The editor still fills the fields so the author isn't blocked, but says
+                // plainly that this is not AI output and why.
+                $result = $this->aiService->fallbackSeoMeta($context, $e->getMessage());
+                $message = __('AI is unavailable: :reason The fields were filled from your title and content instead. Review them before saving.', ['reason' => $e->getMessage()]);
+            }
 
             return response()->json([
                 'success' => true,
-                'message' => __('SEO metadata generated successfully.'),
-                'data' => $seoMeta,
+                'message' => $message,
+                'data' => $result->fields,
+                'meta' => $result->meta(),
             ]);
         } catch (Exception $e) {
             return response()->json([

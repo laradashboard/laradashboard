@@ -30,7 +30,7 @@ use Laravel\Mcp\Server\Attributes\Version;
     - list-terms / assign-post-terms — categories and tags (use term IDs from list-terms)
     - list-media / create-media-upload / finalize-media-upload — multipart hero uploads (preferred for sharp blog images)
     - upload-media — tiny base64 images only (~100KB max); attach-featured-image — set featured image (requires serve_ok file)
-    - generate-seo-meta — optimize SEO for a post (requires OpenAI)
+    - generate-seo-meta — write SEO meta for a post with the default AI provider (errors when AI is unavailable; pass allow_fallback=true to accept non-AI meta)
 
     CRM workflow:
     - list-contacts / create-contact / list-deals / create-deal

@@ -72,7 +72,10 @@ test('generate-seo rejects a provider that is not configured', function () {
 test('a local ollama server still works, without following redirects', function () {
     useOllamaUrl('http://127.0.0.1:11434');
     Http::fake(['127.0.0.1:11434/api/chat' => Http::response([
-        'message' => ['content' => json_encode(['seo_title' => 'Gardening tips for beginners'])],
+        'message' => ['content' => json_encode([
+            'seo_title' => 'Gardening tips for beginners',
+            'seo_description' => 'Simple gardening tips for beginners: soil, watering and what to plant first.',
+        ])],
     ])]);
 
     $this->actingAs($this->editor)
