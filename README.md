@@ -143,7 +143,12 @@ For local development, you can store the token in an env var (`LARADASHBOARD_MCP
 
 ## 📝 Changelog
 
-> **Latest release:** [v1.6.0](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.0) • [Full changelog →](CHANGELOG.md) • [All GitHub releases](https://github.com/laradashboard/laradashboard/releases)
+> **Latest release:** [v1.6.1](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.1) • [Full changelog →](CHANGELOG.md) • [All GitHub releases](https://github.com/laradashboard/laradashboard/releases)
+
+**[v1.6.1] — 2026-12-19**
+-   **Fix:** Inline date pickers fit inside their card on phones.
+-   **Fix:** Module and core ZIPs built on Windows (`module:zip`, `core:zip`) install on Linux, and a Windows-built core ZIP no longer includes installed modules or `bootstrap/cache`; rebuild any module ZIP packaged on Windows.
+-   **Chore:** CI keeps Playwright below 1.66 so browser tests run again.
 
 **[v1.6.0] — 2026-12-06**
 -   **New:** AI Models screen to add, hide, retire and set default models per provider; retired saved models are swapped for the provider default automatically.

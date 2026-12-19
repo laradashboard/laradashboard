@@ -2,9 +2,21 @@
 
 All notable changes to **Lara Dashboard** are documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
-> **Latest release:** [v1.6.0](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.0) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
+> **Latest release:** [v1.6.1](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.1) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
 
 ---
+
+## [v1.6.1] — 2026-12-19
+
+### Fixed
+
+- **Fix:** Inline (static) date pickers no longer spill out of their card on phones. Below the `sm` breakpoint the calendar matches the field's width (never wider than its normal size) and the day grid shrinks to fit. The month dropdown and year use a smaller font so they stay on one line.
+- **Fix:** Module ZIPs built on Windows with `php artisan module:zip` now install on Linux servers. The archive stored paths with backslashes (`Crm/app\Models\Contact.php`), which Linux unpacks as single files with backslashes in their names instead of folders, so the module could not load. Paths now always use forward slashes. **Rebuild any module ZIP that was packaged on Windows.**
+- **Fix:** `php artisan core:zip` run on Windows has the same fix. On Windows it also put things in the package that it should leave out, because several excludes only matched forward-slash paths: installed modules, `bootstrap/cache` (a cached `config.php` there can hold the app key and database password), nested `node_modules` folders and `public/hot`. **Don't share a core ZIP you built yourself on Windows.** The official release package is built on Linux and was not affected.
+
+### Chore
+
+- **Chore:** CI keeps Playwright below 1.66. CI installs npm packages fresh, so it picked up Playwright 1.66.0, which the Pest browser plugin cannot connect to, and the browser login test failed on every pull request.
 
 ## [v1.6.0] — 2026-12-06
 
