@@ -8,17 +8,6 @@ All notable changes to **Lara Dashboard** are documented in this file. This proj
 
 ## [v1.6.1] — 2026-12-19
 
-### New in the marketplace
-
-- **New module: Invoicer** (premium, separate install, v1.0.0, requires Lara Dashboard 1.5.0+). Invoicing and subscriptions for agencies and freelancers:
-  - Quotes clients accept online, invoices with partial, offline and card payments, and Stripe subscriptions or recurring emailed invoices.
-  - A client portal, plus no-login links for one-off payers.
-  - A product catalog with prices per currency and billing period, and invoice and quote layouts you design in LaraBuilder.
-  - Automatic reminders, A/R aging and revenue reports.
-  - Optional CRM integration, and MCP tools that can draft and send but never move money.
-
-  Get it from the [marketplace](https://laradashboard.com/marketplace?type=pro). Installing it needs no core change.
-
 ### Fixed
 
 - **Fix:** Inline (static) date pickers no longer spill out of their card on phones. Below the `sm` breakpoint the calendar matches the field's width (never wider than its normal size) and the day grid shrinks to fit. The month dropdown and year use a smaller font so they stay on one line.

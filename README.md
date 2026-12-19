@@ -63,7 +63,6 @@ Connect **Cursor** (Desktop or CLI), **Claude Desktop**, or **Claude Code**, gen
 | **Content** | List, create, and update posts; generate SEO meta |
 | **CRM** | Contacts, deals, tickets, and activities *(CRM module)* |
 | **Forms** | Review new submissions and mark them viewed *(Forms module)* |
-| **Billing** | Clients, quotes, invoices, subscriptions and reminders *(Invoicer module)* |
 | **Email** | List templates and send mail to users or contacts |
 | **Operations** | Daily briefing, clear cache, list storage log files |
 | **Docs** | Search and read LaraDashboard guides *(DocForge module)* |
@@ -147,7 +146,6 @@ For local development, you can store the token in an env var (`LARADASHBOARD_MCP
 > **Latest release:** [v1.6.1](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.1) • [Full changelog →](CHANGELOG.md) • [All GitHub releases](https://github.com/laradashboard/laradashboard/releases)
 
 **[v1.6.1] — 2026-12-19**
--   **New module:** [Invoicer](https://laradashboard.com/marketplace?type=pro) (premium): quotes, invoices, Stripe subscriptions and a client portal for agencies.
 -   **Fix:** Inline date pickers fit inside their card on phones.
 -   **Fix:** Module and core ZIPs built on Windows (`module:zip`, `core:zip`) install on Linux, and a Windows-built core ZIP no longer includes installed modules or `bootstrap/cache`; rebuild any module ZIP packaged on Windows.
 -   **Chore:** CI keeps Playwright below 1.66 so browser tests run again.
@@ -951,7 +949,7 @@ https://laradashboard.com/try-demo/
 
 ## ✨ Premium Features
 
-Visit [laradashboard.com](https://laradashboard.com) for premium modules — **CRM**, **Invoicer**, **HRM**, **Course Management**, **Project Management** and more. Each premium module ships with the same CRUD generator, hooks, and test scaffolding as the core.
+Visit [laradashboard.com](https://laradashboard.com) for premium modules — **CRM**, **HRM**, **Course Management**, **Project Management** and more. Each premium module ships with the same CRUD generator, hooks, and test scaffolding as the core.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
