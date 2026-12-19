@@ -150,6 +150,17 @@ test('fallback seo meta is labelled and cuts at word boundaries', function () {
         ->and($result->fields['seo_description'])->not->toEndWith('simp');
 });
 
+test('fallback seo meta prefers the excerpt over the body', function () {
+    $result = app(AiContentGeneratorService::class)->fallbackSeoMeta([
+        'title' => 'Laravel CMS',
+        'excerpt' => 'A short, hand-written summary.',
+        'content' => '<p>Quick answer.</p><p>The body starts here.</p>',
+    ]);
+
+    expect($result->fields['seo_description'])->toBe('A short, hand-written summary.')
+        ->and($result->fields['seo_og_description'])->toBe('A short, hand-written summary.');
+});
+
 test('the deprecated generateSeoMeta still returns fallback fields', function () {
     config(['settings.ai_claude_api_key' => null]);
 

@@ -148,6 +148,7 @@ For local development, you can store the token in an env var (`LARADASHBOARD_MCP
 **[v1.6.1] — 2026-12-19**
 -   **Fix:** Inline date pickers fit inside their card on phones.
 -   **Fix:** Module and core ZIPs built on Windows (`module:zip`, `core:zip`) install on Linux, and a Windows-built core ZIP no longer includes installed modules or `bootstrap/cache`; rebuild any module ZIP packaged on Windows.
+-   **Fix:** Cleaner SEO meta: descriptions end on a whole word, the non-AI fallback uses the excerpt, and `/robots.txt` is served by Laravel with an absolute sitemap URL.
 -   **Chore:** CI keeps Playwright below 1.66 so browser tests run again.
 
 **[v1.6.0] — 2026-12-06**
