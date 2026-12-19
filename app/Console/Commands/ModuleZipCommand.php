@@ -365,7 +365,9 @@ class ModuleZipCommand extends Command
 
         foreach ($iterator as $item) {
             $filePath = $item->getPathname();
-            $relativePath = substr($filePath, strlen($sourcePath) + 1);
+            // ZIP entries must use forward slashes; Windows paths would unpack on Linux as
+            // files named "app\Models\X.php" instead of folders.
+            $relativePath = str_replace('\\', '/', substr($filePath, strlen($sourcePath) + 1));
 
             // Skip excluded files/directories
             if ($this->shouldExclude($relativePath)) {
