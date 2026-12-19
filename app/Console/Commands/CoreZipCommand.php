@@ -366,7 +366,9 @@ class CoreZipCommand extends Command
 
         foreach ($iterator as $item) {
             $filePath = $item->getPathname();
-            $relativePath = substr($filePath, strlen($sourcePath) + 1);
+            // ZIP entries and exclude patterns use forward slashes. Windows paths would unpack
+            // on Linux as files named "app\Models\X.php" and slip past folder excludes.
+            $relativePath = str_replace('\\', '/', substr($filePath, strlen($sourcePath) + 1));
 
             // Skip excluded files/directories
             if ($this->shouldExclude($relativePath)) {
