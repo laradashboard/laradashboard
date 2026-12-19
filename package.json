@@ -1,7 +1,7 @@
 {
     "name": "laradashboard",
     "private": true,
-    "version": "1.6.0",
+    "version": "1.6.1",
     "type": "module",
     "scripts": {
         "build": "vite build",
@@ -45,7 +45,7 @@
         "fullcalendar": "^6.1.15",
         "iconify-icon": "^3.0.0",
         "jsvectormap": "^1.6.0",
-        "playwright": "^1.57.0",
+        "playwright": ">=1.57.0 <1.66.0",
         "react": "18.3.1",
         "react-dom": "18.3.1",
         "simple-datatables": "^10.0.0",

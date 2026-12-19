@@ -2,9 +2,24 @@
 
 All notable changes to **Lara Dashboard** are documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
-> **Latest release:** [v1.6.0](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.0) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
+> **Latest release:** [v1.6.1](https://github.com/laradashboard/laradashboard/releases/tag/v1.6.1) • [View all releases](https://github.com/laradashboard/laradashboard/releases)
 
 ---
+
+## [v1.6.1] — 2026-12-19
+
+### Fixed
+
+- **Fix:** Inline (static) date pickers no longer spill out of their card on phones. Below the `sm` breakpoint the calendar matches the field's width (never wider than its normal size) and the day grid shrinks to fit. The month dropdown and year use a smaller font so they stay on one line.
+- **Fix:** Module ZIPs built on Windows with `php artisan module:zip` now install on Linux servers. The archive stored paths with backslashes (`Crm/app\Models\Contact.php`), which Linux unpacks as single files with backslashes in their names instead of folders, so the module could not load. Paths now always use forward slashes. **Rebuild any module ZIP that was packaged on Windows.**
+- **Fix:** `php artisan core:zip` run on Windows has the same fix. On Windows it also put things in the package that it should leave out, because several excludes only matched forward-slash paths: installed modules, `bootstrap/cache` (a cached `config.php` there can hold the app key and database password), nested `node_modules` folders and `public/hot`. **Don't share a core ZIP you built yourself on Windows.** The official release package is built on Linux and was not affected.
+- **Fix:** Meta descriptions built from a post's excerpt or content are now plain text cut at a whole word, with an ellipsis. Before, they could end mid-word, glue paragraphs together ("fix.Next") or show HTML entities such as `&amp;`.
+- **Fix:** When AI is unavailable, the fallback SEO meta (`generate-seo-meta` with `allow_fallback=true`, and the SEO drawer) now uses the post's excerpt for the description and social description. It only uses the first sentences of the body when there is no excerpt.
+- **Fix:** `/robots.txt` is now served by Laravel, and `public/robots.txt` is removed. The static file used a relative `Sitemap: /sitemap.xml` line, which crawlers ignore. The route keeps the same rules and adds an absolute `Sitemap:` URL from `APP_URL` when a module serves `/sitemap.xml`. **If you customised `public/robots.txt`, move those rules into `App\Http\Controllers\RobotsTxtController`.**
+
+### Chore
+
+- **Chore:** CI keeps Playwright below 1.66. CI installs npm packages fresh, so it picked up Playwright 1.66.0, which the Pest browser plugin cannot connect to, and the browser login test failed on every pull request.
 
 ## [v1.6.0] — 2026-12-06
 

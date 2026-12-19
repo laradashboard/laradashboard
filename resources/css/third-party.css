@@ -253,6 +253,27 @@ span.flatpickr-weekday,
     @apply right-0;
 }
 
+/* On small screens keep inline (static) calendars inside their field instead of overflowing
+   the parent card: match the field's width and let flatpickr's fixed 307.875px day grid shrink. */
+@media (width < 40rem) {
+    .flatpickr-calendar.static {
+        @apply left-0 w-full! max-w-[calc(307.875px+1.5rem)] p-3!;
+    }
+    .flatpickr-calendar.static .flatpickr-innerContainer,
+    .flatpickr-calendar.static .flatpickr-rContainer,
+    .flatpickr-calendar.static .flatpickr-days,
+    .flatpickr-calendar.static .dayContainer {
+        @apply w-full! min-w-0! max-w-full!;
+    }
+    /* Narrower header: shrink the month dropdown and year so they stay on one line. */
+    .flatpickr-calendar.static .flatpickr-current-month,
+    .flatpickr-calendar.static .flatpickr-current-month .cur-month,
+    .flatpickr-calendar.static .flatpickr-current-month .flatpickr-monthDropdown-months,
+    .flatpickr-calendar.static .flatpickr-current-month input.cur-year {
+        @apply text-base!;
+    }
+}
+
 /* FullCalendar */
 .fc .fc-view-harness {
     @apply max-w-full overflow-x-auto custom-scrollbar;

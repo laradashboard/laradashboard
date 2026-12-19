@@ -173,9 +173,10 @@ class AiContentGeneratorService
     public function fallbackSeoMeta(array $context, ?string $reason = null): SeoMetaResult
     {
         $title = trim((string) ($context['title'] ?? '')) ?: __('Untitled');
-        $sourceText = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($context['content'] ?? ''))) ?? '');
+        // A hand-written excerpt is a summary; the body's first sentences usually aren't.
+        $sourceText = $this->plainText((string) ($context['excerpt'] ?? ''));
         if ($sourceText === '') {
-            $sourceText = trim(strip_tags((string) ($context['excerpt'] ?? '')));
+            $sourceText = $this->plainText((string) ($context['content'] ?? ''));
         }
 
         $postType = (string) ($context['post_type'] ?? 'post');
@@ -396,6 +397,14 @@ class AiContentGeneratorService
             'seo_og_description' => $this->limitAtWord((string) ($payload['seo_og_description'] ?? ''), 200),
             'seo_schema_type' => $schemaType,
         ];
+    }
+
+    /**
+     * Strip tags (keeping a space between blocks) and collapse whitespace.
+     */
+    private function plainText(string $html): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', strip_tags(str_replace('<', ' <', $html))) ?? '');
     }
 
     /**

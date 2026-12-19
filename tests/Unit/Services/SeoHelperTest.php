@@ -76,6 +76,23 @@ class SeoHelperTest extends TestCase
         $this->assertStringContainsString('This content should be used', $params['description']);
     }
 
+    public function test_description_from_content_is_plain_text_cut_at_a_word_boundary(): void
+    {
+        $post = Post::factory()->create([
+            'title' => 'Long Post',
+            'content' => '<p>Quick&nbsp;answer &amp; more:</p>' . str_repeat('<p>Permission caching mistakes </p>', 20),
+            'excerpt' => null,
+            'status' => 'published',
+        ]);
+
+        $description = $this->seo->forPost($post)['description'];
+
+        $this->assertStringStartsWith('Quick answer & more: Permission', $description);
+        $this->assertStringEndsWith('…', $description);
+        $this->assertLessThanOrEqual(161, mb_strlen($description));
+        $this->assertMatchesRegularExpression('/(Permission|caching|mistakes)…$/', $description);
+    }
+
     public function test_for_page_returns_page_seo_params(): void
     {
         $page = Post::factory()->create([

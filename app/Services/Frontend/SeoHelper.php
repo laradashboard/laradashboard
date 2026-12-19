@@ -30,7 +30,7 @@ class SeoHelper
 
         $params = [
             'title' => $seoTitle !== '' ? $seoTitle : $displayTitle,
-            'description' => $seoDescription !== '' ? Str::limit(strip_tags($seoDescription), 160) : $this->extractDescription($post),
+            'description' => $seoDescription !== '' ? $this->toMetaDescription($seoDescription) : $this->extractDescription($post),
             'ogType' => 'article',
             '_toolbarPost' => $post,
         ];
@@ -58,7 +58,7 @@ class SeoHelper
 
         $params = [
             'title' => $seoTitle !== '' ? $seoTitle : $displayTitle,
-            'description' => $seoDescription !== '' ? Str::limit(strip_tags($seoDescription), 160) : $this->extractDescription($page),
+            'description' => $seoDescription !== '' ? $this->toMetaDescription($seoDescription) : $this->extractDescription($page),
             '_toolbarPost' => $page,
         ];
 
@@ -125,7 +125,7 @@ class SeoHelper
         if ($blogPage) {
             $params['title'] = $blogPage->title;
             if ($blogPage->excerpt) {
-                $params['description'] = Str::limit(strip_tags($blogPage->excerpt), 160);
+                $params['description'] = $this->toMetaDescription($blogPage->excerpt);
             }
         }
 
@@ -146,7 +146,7 @@ class SeoHelper
         if ($page) {
             $params['title'] = $page->title;
             if ($page->excerpt) {
-                $params['description'] = Str::limit(strip_tags($page->excerpt), 160);
+                $params['description'] = $this->toMetaDescription($page->excerpt);
             }
             if ($page->featured_image) {
                 $params['ogImage'] = $page->featured_image;
@@ -191,14 +191,27 @@ class SeoHelper
         $seoDescription = trim((string) $post->getMeta(PostBuilderService::META_SEO_DESCRIPTION, ''));
 
         if ($seoDescription !== '') {
-            return Str::limit(strip_tags($seoDescription), 160);
+            return $this->toMetaDescription($seoDescription);
         }
 
         if ($post->excerpt) {
-            return Str::limit(strip_tags($post->excerpt), 160);
+            return $this->toMetaDescription($post->excerpt);
         }
 
-        return Str::limit(strip_tags($post->content ?? ''), 160);
+        return $this->toMetaDescription($post->content ?? '');
+    }
+
+    /**
+     * Plain-text meta description: tags and entities removed, whitespace collapsed,
+     * and cut at a word boundary so search snippets never end mid-word.
+     */
+    protected function toMetaDescription(string $html, int $limit = 160): string
+    {
+        // Space before each tag so block elements don't glue words together ("</p><p>").
+        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = Str::squish(str_replace("\u{00A0}", ' ', $text));
+
+        return Str::limit($text, $limit, '…', preserveWords: true);
     }
 
     /**

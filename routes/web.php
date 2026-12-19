@@ -34,6 +34,7 @@ use App\Http\Controllers\Backend\ThemeController;
 use App\Http\Controllers\Backend\TranslationController;
 use App\Http\Controllers\Backend\UserLoginAsController;
 use App\Http\Controllers\Backend\UserController;
+use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Controllers\PublicStorageController;
 use Illuminate\Support\Facades\Route;
@@ -306,6 +307,7 @@ Route::group(['prefix' => 'profile', 'as' => 'profile.', 'middleware' => ['auth'
 
 Route::get('/locale/{lang}', [LocaleController::class, 'switch'])->middleware(['auth', 'verified'])->name('locale.switch');
 Route::get('/demo-preview', fn () => view('demo.preview'))->name('demo.preview');
+Route::get('/robots.txt', RobotsTxtController::class)->name('robots');
 
 // Email Unsubscribe Routes
 Route::prefix('unsubscribe')->name('unsubscribe.')->group(function () {
