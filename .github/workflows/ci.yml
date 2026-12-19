@@ -79,7 +79,9 @@ jobs:
         run: npm run build
 
       - name: Install Playwright Browsers
-        run: npx playwright install
+        # --with-deps installs the system libraries Chromium needs; newer runner
+        # images no longer ship them, so the browser failed to start.
+        run: npx playwright install --with-deps chromium
 
       - name: Generate Application Key
         run: php artisan key:generate
